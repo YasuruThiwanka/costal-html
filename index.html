@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coastal Erosion & Sea-Level Rise Dashboard - Sri Lanka</title>
+
+    <!-- Leaflet.js CDN -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- html2pdf.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #007bff;
+            --secondary-color: #6c757d;
+            --header-bg: #343a40;
+            --light-bg: #f8f9fa;
+            --text-color: #212529;
+            --border-color: #dee2e6;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            background-color: var(--light-bg);
+            color: var(--text-color);
+        }
+
+        header {
+            background-color: var(--header-bg);
+            color: white;
+            padding: 1rem 1.5rem;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 1001; /* Above leaflet controls */
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+        }
+
+        #main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden; /* Important for layout */
+        }
+
+        #map-container {
+            flex: 3;
+            height: 100%;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            background-color: #a2d3f5; /* Placeholder color */
+        }
+
+        #controls-container {
+            flex: 1;
+            min-width: 300px; /* Minimum width for the sidebar */
+            padding: 1.5rem;
+            background-color: white;
+            overflow-y: auto;
+            box-shadow: -3px 0 8px rgba(0,0,0,0.1);
+            z-index: 1000;
+        }
+
+        #charts-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            padding: 1.5rem;
+            background-color: #fff;
+            border-top: 1px solid var(--border-color);
+            max-height: 30vh;
+            overflow-y: auto;
+        }
+
+        .chart-wrapper {
+            padding: 1rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border: 1px solid var(--border-color);
+        }
+
+        .chart-wrapper h3 {
+            margin-top: 0;
+            font-size: 1rem;
+            text-align: center;
+            color: var(--secondary-color);
+        }
+
+        canvas {
+            max-width: 100%;
+            max-height: 150px;
+        }
+
+        h2 {
+            border-bottom: 2px solid var(--primary-color);
+            padding-bottom: 0.5rem;
+            margin-top: 0;
+            margin-bottom: 1.5rem;
+            font-size: 1.25rem;
+        }
+
+        .control-group {
+            margin-bottom: 1.5rem;
+        }
+
+        label {
+            font-weight: 600;
+            display: block;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 0.6rem 1rem;
+            border-radius: 5px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 0.5rem;
+            font-weight: 600;
+            transition: background-color 0.2s ease-in-out;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        #export-pdf {
+            background-color: var(--secondary-color);
+        }
+        #export-pdf:hover {
+            background-color: #5a6268;
+        }
+
+        #search-input {
+            width: 100%;
+            padding: 0.6rem;
+            border: 1px solid var(--border-color);
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+
+        #sea-level-value {
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+
+        /* Custom Marker CSS */
+        .marker-pin {
+            width: 30px;
+            height: 30px;
+            border-radius: 50% 50% 50% 0;
+            position: absolute;
+            transform: rotate(-45deg);
+            left: 50%;
+            top: 50%;
+            margin: -15px 0 0 -15px;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+        }
+        .marker-pin::after {
+            content: '';
+            width: 14px;
+            height: 14px;
+            margin: 8px 0 0 8px;
+            background: #fff;
+            position: absolute;
+            border-radius: 50%;
+        }
+
+        /* Leaflet Control Styles */
+        .leaflet-control-layers {
+            border-radius: 5px;
+            box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+        }
+        .leaflet-control-layers-toggle {
+            width: 36px !important;
+            height: 36px !important;
+        }
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            #main-content {
+                flex-direction: column;
+            }
+            #controls-container {
+                flex: none; /* Disable flex-grow */
+                width: auto;
+                max-height: 40vh; /* Limit height */
+                box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+            }
+            #charts-container {
+                flex-direction: column;
+                max-height: none;
+                grid-template-columns: 1fr;
+            }
+            header h1 {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Coastal Erosion & Sea-Level Rise Dashboard - Sri Lanka</h1>
+    </header>
+
+    <div id="main-content">
+        <div id="map-container">
+            <div id="map"></div>
+        </div>
+        <div id="controls-container">
+            <h2>Controls</h2>
+            <div class="control-group">
+                <label for="search-input">Search Town</label>
+                <input type="text" id="search-input" placeholder="e.g., Galle">
+            </div>
+            <div class="control-group">
+                <label>Historical Shorelines</label>
+                <div id="shoreline-layers"></div>
+            </div>
+            <div class="control-group">
+                <label for="sea-level-slider">Sea-Level Rise (m)</label>
+                <input type="range" id="sea-level-slider" min="0" max="2" step="0.1" value="0">
+                <p>Current Rise: <span id="sea-level-value">0</span> m</p>
+                <button onclick="setSeaLevel(0.5)">+0.5m</button>
+                <button onclick="setSeaLevel(1.0)">+1.0m</button>
+                <button onclick="setSeaLevel(1.5)">+1.5m</button>
+            </div>
+            <div class="control-group">
+                <label>Export</label>
+                <button id="export-pdf">Export as PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="charts-container">
+        <div class="chart-wrapper">
+            <h3>Sea-Level Rise (100 years)</h3>
+            <canvas id="sea-level-chart"></canvas>
+        </div>
+        <div class="chart-wrapper">
+            <h3>Land Lost per Decade</h3>
+            <canvas id="land-lost-chart"></canvas>
+        </div>
+        <div class="chart-wrapper">
+            <h3>Population at Risk</h3>
+            <canvas id="population-chart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // Make map and other variables accessible globally within the script
+        let map;
+        const shorelineLayers = {};
+        let floodLayerGroup;
+
+        // Function to set sea level, needs to be global for onclick attribute
+        function setSeaLevel(level) {
+            document.getElementById('sea-level-slider').value = level;
+            updateFloodLayer(level);
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            // Map Initialization
+            map = L.map('map').setView([7.8731, 80.7718], 7);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+
+            // --- MOCK DATA ---
+            // In a real application, you would load this data from an API or external files.
+            // For example, using the Fetch API:
+            // fetch('path/to/your/srilanka_outline.geojson').then(res => res.json()).then(data => { ... });
+
+            // Mock GeoJSON for Sri Lanka's coastline (simplified)
+            const srilankaOutline = {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [[
+                                [81.7, 9.8], [81.0, 9.0], [80.0, 8.0], [79.7, 7.0],
+                                [79.8, 6.0], [80.5, 5.9], [81.8, 6.9], [81.9, 8.5],
+                                [81.7, 9.8]
+                            ]]
+                        }
+                    }
+                ]
+            };
+
+            // Mock Historical and Predicted Shorelines
+            const shorelines = {
+                "2020": { "type": "Feature", "geometry": { "type": "LineString", "coordinates": [[81.7, 9.8], [81.0, 9.0], [80.0, 8.0], [79.7, 7.0], [79.8, 6.0], [80.5, 5.9], [81.8, 6.9], [81.9, 8.5], [81.7, 9.8]] }},
+                "2010": { "type": "Feature", "geometry": { "type": "LineString", "coordinates": [[81.71, 9.81], [81.01, 9.01], [80.01, 8.01], [79.71, 7.01], [79.81, 6.01], [80.51, 5.91], [81.81, 6.91], [81.91, 8.51], [81.71, 9.81]] }},
+                "2000": { "type": "Feature", "geometry": { "type": "LineString", "coordinates": [[81.72, 9.82], [81.02, 9.02], [80.02, 8.02], [79.72, 7.02], [79.82, 6.02], [80.52, 5.92], [81.82, 6.92], [81.92, 8.52], [81.72, 9.82]] }},
+                "1990": { "type": "Feature", "geometry": { "type": "LineString", "coordinates": [[81.73, 9.83], [81.03, 9.03], [80.03, 8.03], [79.73, 7.03], [79.83, 6.03], [80.53, 5.93], [81.83, 6.93], [81.93, 8.53], [81.73, 9.83]] }},
+                // Predicted shorelines (offset from 2020)
+                "2040": { "type": "Feature", "geometry": { "type": "LineString", "coordinates": [[81.68, 9.78], [80.98, 8.98], [79.98, 7.98], [79.68, 6.98], [79.78, 5.98], [80.48, 5.88], [81.78, 6.88], [81.88, 8.48], [81.68, 9.78]] }},
+                "2060": { "type": "Feature", "geometry": { "type": "LineString", "coordinates": [[81.66, 9.76], [80.96, 8.96], [79.96, 7.96], [79.66, 6.96], [79.76, 5.96], [80.46, 5.86], [81.76, 6.86], [81.86, 8.46], [81.66, 9.76]] }},
+                "2100": { "type": "Feature", "geometry": { "type": "LineString", "coordinates": [[81.64, 9.74], [80.94, 8.94], [79.94, 7.94], [79.64, 6.94], [79.74, 5.94], [80.44, 5.84], [81.74, 6.84], [81.84, 8.44], [81.64, 9.74]] }}
+            };
+
+            // --- MAP LAYERS ---
+
+            // Add Sri Lanka outline to map
+            L.geoJSON(srilankaOutline, { style: { color: "#3388ff", weight: 2, fillOpacity: 0.1 } }).addTo(map);
+
+            // Add shoreline layers
+            const shorelineLayers = {
+                "1990": L.geoJSON(shorelines["1990"], { style: { color: "#6e40aa", weight: 2 } }),
+                "2000": L.geoJSON(shorelines["2000"], { style: { color: "#007bff", weight: 2 } }),
+                "2010": L.geoJSON(shorelines["2010"], { style: { color: "#28a745", weight: 2 } }),
+                "2020": L.geoJSON(shorelines["2020"], { style: { color: "#ffc107", weight: 2 } }).addTo(map), // Add 2020 by default
+                "2040 (pred.)": L.geoJSON(shorelines["2040"], { style: { color: "#fd7e14", weight: 3, dashArray: '5, 10' } }),
+                "2060 (pred.)": L.geoJSON(shorelines["2060"], { style: { color: "#dc3545", weight: 3, dashArray: '5, 10' } }),
+                "2100 (pred.)": L.geoJSON(shorelines["2100"], { style: { color: "#d70f0f", weight: 3, dashArray: '5, 10' } })
+            };
+
+            // Create separate layer groups for historical and predicted shorelines for better organization
+            const historicalLayers = {
+                "Shoreline 1990": shorelineLayers["1990"],
+                "Shoreline 2000": shorelineLayers["2000"],
+                "Shoreline 2010": shorelineLayers["2010"],
+                "Shoreline 2020": shorelineLayers["2020"],
+            };
+            const predictedLayers = {
+                "Prediction 2040": shorelineLayers["2040 (pred.)"],
+                "Prediction 2060": shorelineLayers["2060 (pred.)"],
+                "Prediction 2100": shorelineLayers["2100 (pred.)"],
+            };
+
+            L.control.layers(null, historicalLayers, { position: 'topright', collapsed: false }).addTo(map);
+            L.control.layers(null, predictedLayers, { position: 'topright', collapsed: false }).addTo(map);
+
+
+            // Mock At-Risk Towns Data
+            // In a real app, this might come from a CSV or an API endpoint.
+            const atRiskTowns = [
+                { name: 'Negombo', coords: [7.2111, 79.8386], risk: 'High', pop: 142136, rate: 1.5 },
+                { name: 'Galle', coords: [6.0338, 80.2164], risk: 'Medium', pop: 99478, rate: 0.8 },
+                { name: 'Jaffna', coords: [9.6647, 80.0166], risk: 'Low', pop: 88138, rate: 0.3 }
+            ];
+            const townMarkers = {};
+
+            /**
+             * Creates a custom divIcon for a town marker based on its risk level.
+             * @param {string} risk - The risk level ('High', 'Medium', 'Low').
+             * @returns {L.DivIcon} A Leaflet divIcon with appropriate styling.
+             */
+            const createRiskIcon = (risk) => {
+                const color = risk === 'High' ? 'red' : risk === 'Medium' ? 'orange' : 'green';
+                return L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div style='background-color:${color};' class='marker-pin'></div>`,
+                    iconSize: [30, 42],
+                    iconAnchor: [15, 42] // Point of the icon that corresponds to marker's location
+                });
+            };
+
+            // Add town markers to the map and store them for search functionality.
+            atRiskTowns.forEach(town => {
+                const marker = L.marker(town.coords, { icon: createRiskIcon(town.risk) }).addTo(map);
+                marker.bindPopup(
+                    `<b>${town.name}</b><br>` +
+                    `Risk Level: ${town.risk}<br>` +
+                    `Population: ${town.pop.toLocaleString()}<br>` +
+                    `Erosion Rate: ${town.rate} m/year (mock)`
+                );
+                townMarkers[town.name.toLowerCase()] = marker; // Store marker for easy lookup
+            });
+
+            // --- USER INTERACTIONS ---
+
+            // Search functionality: Allows users to find a town and zoom to it.
+            const searchInput = document.getElementById('search-input');
+            searchInput.addEventListener('keydown', function(event) {
+                if (event.key === 'Enter') {
+                    const searchTerm = searchInput.value.toLowerCase().trim();
+                    const townMarker = townMarkers[searchTerm];
+                    if (townMarker) {
+                        map.setView(townMarker.getLatLng(), 13); // Zoom closer to the town
+                        townMarker.openPopup();
+                    } else {
+                        alert('Town not found!');
+                    }
+                }
+            });
+
+            // PDF Export: Generates a PDF of the entire dashboard.
+            const exportButton = document.getElementById('export-pdf');
+            exportButton.addEventListener('click', function() {
+                const element = document.body;
+                const opt = {
+                    margin:       0.5,
+                    filename:     'sri-lanka-coastal-dashboard.pdf',
+                    image:        { type: 'jpeg', quality: 0.98 },
+                    html2canvas:  { scale: 2, useCORS: true }, // useCORS is important for external tilesets
+                    jsPDF:        { unit: 'in', format: 'letter', orientation: 'landscape' }
+                };
+
+                // Temporarily adjust styles for better PDF output
+                document.getElementById('main-content').style.height = 'auto';
+                map.invalidateSize(); // Ensures map renders correctly in the PDF
+
+                html2pdf().set(opt).from(element).save().then(() => {
+                    // Restore original styles after PDF generation
+                    document.getElementById('main-content').style.height = null;
+                    map.invalidateSize();
+                });
+            });
+
+
+            // --- SEA-LEVEL RISE SIMULATION ---
+
+            // Mock Flood Polygons. In a real scenario, these would be complex polygons loaded as GeoJSON.
+            const floodPolygons = {
+                "0.5": { "type": "Feature", "geometry": { "type": "Polygon", "coordinates": [[[79.8, 6.0], [79.7, 6.1], [79.75, 6.15], [79.85, 6.05], [79.8, 6.0]]] }},
+                "1.0": { "type": "Feature", "geometry": { "type": "Polygon", "coordinates": [[[79.8, 6.0], [79.68, 6.12], [79.73, 6.18], [79.88, 6.08], [79.8, 6.0]]] }},
+                "1.5": { "type": "Feature", "geometry": { "type": "Polygon", "coordinates": [[[79.8, 6.0], [79.66, 6.14], [79.71, 6.20], [79.9, 6.1], [79.8, 6.0]]] }},
+                "2.0": { "type": "Feature", "geometry": { "type": "Polygon", "coordinates": [[[79.8, 6.0], [79.64, 6.16], [79.69, 6.22], [79.92, 6.12], [79.8, 6.0]]] }}
+            };
+
+            floodLayerGroup = L.layerGroup().addTo(map);
+            const seaLevelSlider = document.getElementById('sea-level-slider');
+            const seaLevelValue = document.getElementById('sea-level-value');
+
+            /**
+             * Updates the flood layer on the map based on the selected sea level.
+             * @param {number | string} level - The current sea level rise value.
+             */
+            window.updateFloodLayer = function(level) {
+                floodLayerGroup.clearLayers(); // Remove previous flood layer
+                seaLevelValue.textContent = level; // Update the text display
+
+                // Find the highest flood polygon that should be shown for the current level
+                let applicableFloodLevel = null;
+                for (const floodLevel in floodPolygons) {
+                    if (level >= parseFloat(floodLevel)) {
+                        applicableFloodLevel = floodLevel;
+                    }
+                }
+
+                // If a flood polygon is applicable, add it to the map
+                if (applicableFloodLevel) {
+                    L.geoJSON(floodPolygons[applicableFloodLevel], {
+                        style: {
+                            color: "#007bff",
+                            weight: 1,
+                            fillColor: "#007bff",
+                            fillOpacity: 0.5
+                        }
+                    }).addTo(floodLayerGroup);
+                }
+            }
+
+            // Event listener for the sea level slider
+            seaLevelSlider.addEventListener('input', (e) => {
+                updateFloodLayer(e.target.value);
+            });
+
+            // --- CHART INITIALIZATION ---
+            /**
+             * Initializes all charts on the dashboard.
+             */
+            function initializeCharts() {
+                // Mock Chart Data. In a real app, this would be dynamic or loaded from a data source.
+                const seaLevelData = {
+                    labels: Array.from({length: 11}, (_, i) => 2000 + i * 10),
+                    datasets: [{
+                        label: 'Projected Sea Level Rise (mm)',
+                        data: [0, 10, 22, 35, 50, 68, 88, 110, 135, 165, 200],
+                        borderColor: '#007bff',
+                        tension: 0.1,
+                        fill: false
+                    }]
+                };
+
+                const landLostData = {
+                    labels: ['1990-2000', '2000-2010', '2010-2020'],
+                    datasets: [{
+                        label: 'Land Lost (sq km)',
+                        data: [5, 8, 12],
+                        backgroundColor: ['#dc3545', '#fd7e14', '#ffc107']
+                    }]
+                };
+
+                const populationData = {
+                    labels: ['Negombo (High Risk)', 'Galle (Medium Risk)', 'Jaffna (Low Risk)'],
+                    datasets: [{
+                        label: 'Population at Risk',
+                        data: [45, 30, 25], // As percentages
+                        backgroundColor: ['#dc3545', '#fd7e14', '#28a745']
+                    }]
+                };
+
+                // Create Charts
+                new Chart(document.getElementById('sea-level-chart'), {
+                    type: 'line',
+                    data: seaLevelData,
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+
+                new Chart(document.getElementById('land-lost-chart'), {
+                    type: 'bar',
+                    data: landLostData,
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+
+                new Chart(document.getElementById('population-chart'), {
+                    type: 'pie',
+                    data: populationData,
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+            }
+
+            initializeCharts();
+        });
+    </script>
+
+</body>
+</html>
